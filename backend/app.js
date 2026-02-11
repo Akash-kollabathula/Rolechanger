@@ -65,9 +65,7 @@ app.post('/login', async (req, res) => {
     } catch (err) {
         console.error('Error logging in user:', err);
         res.status(500).json({message: 'Server error'});
-
     }
-
 });
 
 //get all users route
