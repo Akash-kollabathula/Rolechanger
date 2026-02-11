@@ -1,49 +1,85 @@
 const express = require('express');
 const app = express();
- const User = require('./Models/db');
- app.use(express.urlencoded({ extended: false }));
+const User = require('./Models/db');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+require('dotenv').config();
+
+app.use(express.urlencoded({ extended: false }));
 app.use(express.json());           
-app.post('/login', async (req, res) => {
-    try {
-    const { username, password } = req.body;
-        const userData = await User.findOne({ username, password });                
-        if (userData) {
-            res.json({ success: true, message: 'Login successful', role: userData.role });
-        } else {
-            res.json({ success: false, message: 'Invalid username or password' });
-        }           
+
+
+//register route
+app.post('/register', async (req, res) => {
+    try{
+        // user details from request body
+        const {Username, Password} = req.body;
+       console.log(Username, Password);
+        const existingUser = await User.findOne({Username});
+       
+        if(existingUser){
+            return res.status(400).json({message: 'Username already exists'});
+        }
+
+        //2. hash the password and save the user to the database
+        const hashedPassword = await bcrypt.hash(Password, 10);
+        const newUser = new User({Username, Password: hashedPassword});
+       
+        await newUser.save();
+       
+
+        res.status(201).json({message: 'User registered successfully'});
     } catch (err) {
-        console.error('Error during login:', err);
-        res.status(500).json({ success: false, message: 'Server error' });
+        console.error('Error registering user:', err);
+        res.status(500).json({message: 'Server error'});
     }
+
 });
 
+//login route
+app.post('/login', async (req, res) => {
+    try{
+        const {Username, Password} = req.body;
+        const userData = await User.findOne({Username});
+       
+
+        if(!userData){
+            return res.status(400).json({message: 'Invalid username or password'});
+        } 
+
+        const isPasswordValid = await bcrypt.compare(Password, userData.Password);
+        if(!isPasswordValid){
+            return res.status(400).json({message: 'Invalid username or password'});
+        }
+
+        const token = jwt.sign(
+            {Username: userData.Username, role: userData.role},
+            process.env.JWT_SECRET,
+            {expiresIn: '1h'}
+        );
+
+        res.json({
+            success: true,
+            message: 'Login successful',
+            token});
+    } catch (err) {
+        console.error('Error logging in user:', err);
+        res.status(500).json({message: 'Server error'});
+
+    }
+
+});
+
+//get all users route
 app.get('/users', async (req, res) => {
     try {
-        const users = await User.find({}, 'username role'); // Fetch only username and role
+        const users = await User.find({}).select('Username role'); // Exclude password from response
         res.json(users);
-    }
-    catch (err) {
+    } catch (err) {
         console.error('Error fetching users:', err);
-        res.status(500).json({ success: false, message: 'Server error' });
-    }           
-
+        res.status(500).json({message: 'Server error'});
+    }
 });
-
-app.post('/register', async (req, res) => {
-    try {
-        const { username, password } = req.body;
-        const existingUser = await User.findOne({ username });
-        if (existingUser) {
-            return res.json({ success: false, message: 'Username already exists' });
-        }       const newUser = new User({ username, password });   
-            await newUser.save();  
-             res.status(201).json({ success: true, message: 'User registered successfully',data:newUser });   
-            } catch (err) {
-        console.error('Error registering user:', err);
-        res.status(500).json({ success: false, message: 'Server error' });
-    }          
-});         
 
 
 
